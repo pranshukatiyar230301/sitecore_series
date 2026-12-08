@@ -37,7 +37,6 @@ export function Footer() {
     { icon: Linkedin, href: footerData?.linkedin || "https://linkedin.com/in/er-pranshu-katiyar-a77aa8197", label: "LinkedIn" },
     { icon: Facebook, href: footerData?.facebook || "https://facebook.com", label: "Facebook" },
     { icon: Instagram, href: footerData?.instagram || "https://instagram.com", label: "Instagram" },
-    { icon: Mail, href: `mailto:${email}`, label: "Email" },
     { icon: Youtube, href: footerData?.youtube || "https://youtube.com", label: "YouTube" },
   ];
 
