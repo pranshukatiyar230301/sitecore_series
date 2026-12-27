@@ -138,8 +138,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const categoryPostCounts = new Map<string, number>();
 
       allPosts.forEach((post) => {
-        if (post.category) {
-          const catKey = post.category.toLowerCase();
+        const rawCategory = (post as any).category ?? (post as any).categorySlug ?? (post as any).categoryId;
+        if (rawCategory !== undefined && rawCategory !== null && String(rawCategory).trim() !== "") {
+          const catKey = String(rawCategory).trim().toLowerCase();
           categoryPostCounts.set(catKey, (categoryPostCounts.get(catKey) ?? 0) + 1);
         }
         addUrl({
@@ -152,8 +153,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       const categories = await storage.listCategories();
       categories.forEach((cat) => {
-        const slug = cat.slug.toLowerCase();
-        if ((categoryPostCounts.get(slug) ?? 0) === 0) return;
+        const slug = String(cat.slug).toLowerCase();
+        const keys = [cat.slug, cat.name, (cat as any).id]
+          .filter((v) => v !== undefined && v !== null && String(v).trim() !== "")
+          .map((v) => String(v).trim().toLowerCase());
+
+        const hasPosts = keys.some((k) => (categoryPostCounts.get(k) ?? 0) > 0);
+        if (!hasPosts) return;
+
         addUrl({
           url: `/blogs/${slug}`,
           changefreq: "weekly",
