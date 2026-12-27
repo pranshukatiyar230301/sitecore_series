@@ -117,7 +117,7 @@ export function Navbar() {
               )}
             </div>
 
-            <NavLink href="/podcasts" active={location.startsWith("/podcasts")}>Podcasts, Insights & Tutorials</NavLink>
+            <NavLink href="/podcasts" active={location.startsWith("/podcasts")}>Podcasts & Tutorials</NavLink>
             <NavLink href="/events" active={location.startsWith("/events")}>Events</NavLink>
             <NavLink href="/jobs" active={location.startsWith("/jobs")}>Jobs</NavLink>
             <NavLink href="/contact" active={isActive("/contact")}>Contact Us</NavLink>
@@ -175,10 +175,10 @@ export function Navbar() {
               )}
             </div>
 
-            {/* 3. Podcasts, Insights & Tutorials */}
+            {/* 3. Podcasts & Tutorials */}
             <Link href="/podcasts" onClick={() => setMobileMenuOpen(false)}>
               <div className="block px-3 py-2 text-sm font-medium text-zinc-200 hover:bg-zinc-800 rounded-lg cursor-pointer">
-                Podcasts, Insights & Tutorials
+                Podcasts & Tutorials
               </div>
             </Link>
 
