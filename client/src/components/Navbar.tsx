@@ -40,7 +40,7 @@ export function Navbar() {
     <Link href={href}>
       <div
         className={cn(
-          "text-sm font-medium transition-all duration-200 cursor-pointer px-3 py-1.5 rounded-md",
+          "text-sm font-medium whitespace-nowrap transition-all duration-200 cursor-pointer px-3 py-1.5 rounded-md",
           active ? "text-red-500 bg-red-500/10 font-semibold" : "text-zinc-400 hover:text-white hover:bg-zinc-800/60"
         )}
       >
@@ -54,11 +54,11 @@ export function Navbar() {
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between">
           <Link href="/">
-            <div className="flex items-center gap-2.5 cursor-pointer group">
+            <div className="flex items-center gap-2.5 cursor-pointer group shrink-0">
               <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-red-500 to-red-700 flex items-center justify-center shadow-lg shadow-red-500/20 group-hover:scale-105 transition-transform">
                 <span className="text-white font-black text-lg">S</span>
               </div>
-              <span className="font-bold text-lg tracking-tight text-white">
+              <span className="font-bold text-lg tracking-tight text-white whitespace-nowrap">
                 Sitecore<span className="text-red-500">Series</span>
               </span>
             </div>
@@ -69,14 +69,14 @@ export function Navbar() {
             <NavLink href="/" active={isActive("/")}>Home</NavLink>
 
             {/* Dropdown Menu for Blogs & Articles */}
-            <div 
+            <div
               className="relative"
               onMouseEnter={() => setDropdownOpen(true)}
               onMouseLeave={() => setDropdownOpen(false)}
             >
               <div
                 className={cn(
-                  "flex items-center gap-1 text-sm font-medium transition-all duration-200 cursor-pointer px-3 py-1.5 rounded-md outline-none",
+                  "flex items-center gap-1 text-sm font-medium whitespace-nowrap transition-all duration-200 cursor-pointer px-3 py-1.5 rounded-md outline-none",
                   isBlogActive ? "text-red-500 bg-red-500/10 font-semibold" : "text-zinc-400 hover:text-white hover:bg-zinc-800/60"
                 )}
               >
@@ -95,8 +95,8 @@ export function Navbar() {
                           </div>
                           <div className="flex flex-col gap-1">
                             {(grouped[group.id] || []).map((cat) => (
-                              <Link 
-                                key={cat.slug} 
+                              <Link
+                                key={cat.slug}
                                 href={`/blogs/${cat.slug}`}
                                 onClick={() => setDropdownOpen(false)}
                               >
@@ -117,14 +117,14 @@ export function Navbar() {
               )}
             </div>
 
-            <NavLink href="/podcasts" active={location.startsWith("/podcasts")}>Podcasts</NavLink>
+            <NavLink href="/podcasts" active={location.startsWith("/podcasts")}>Podcasts, Insights & Tutorials</NavLink>
             <NavLink href="/events" active={location.startsWith("/events")}>Events</NavLink>
             <NavLink href="/jobs" active={location.startsWith("/jobs")}>Jobs</NavLink>
             <NavLink href="/contact" active={isActive("/contact")}>Contact Us</NavLink>
             <NavLink href="/about" active={isActive("/about")}>About Us</NavLink>
 
-            <div className="ml-2 pl-2 border-l border-zinc-800 h-6 flex items-center">
-              <Button size="sm" onClick={openNewsletter} className="rounded-xl bg-red-600 hover:bg-red-500 text-white font-medium px-4 shadow-md shadow-red-600/20 transition-all cursor-pointer">
+            <div className="ml-2 pl-2 border-l border-zinc-800 h-6 flex items-center shrink-0">
+              <Button size="sm" onClick={openNewsletter} className="rounded-xl bg-red-600 hover:bg-red-500 text-white font-medium px-4 whitespace-nowrap shadow-md shadow-red-600/20 transition-all cursor-pointer">
                 <Flame className="h-4 w-4 mr-1.5 text-white" />
                 Subscribe
               </Button>
@@ -143,7 +143,7 @@ export function Navbar() {
       {mobileMenuOpen && (
         <div className="lg:hidden border-t border-zinc-800 bg-[#09090b] animate-in slide-in-from-top-2 duration-200">
           <div className="space-y-1 p-4">
-            
+
             {/* 1. Home */}
             <Link href="/" onClick={() => setMobileMenuOpen(false)}>
               <div className="block px-3 py-2 text-sm font-medium text-zinc-200 hover:bg-zinc-800 rounded-lg cursor-pointer">
@@ -153,7 +153,7 @@ export function Navbar() {
 
             {/* 2. Blogs & Articles */}
             <div className="px-3 py-2">
-              <div 
+              <div
                 onClick={() => setMobileBlogsOpen(!mobileBlogsOpen)}
                 className="flex items-center justify-between text-sm font-medium text-zinc-200 hover:bg-zinc-800 rounded-lg cursor-pointer py-1.5 px-2"
               >
@@ -175,10 +175,10 @@ export function Navbar() {
               )}
             </div>
 
-            {/* 3. Podcasts */}
+            {/* 3. Podcasts, Insights & Tutorials */}
             <Link href="/podcasts" onClick={() => setMobileMenuOpen(false)}>
               <div className="block px-3 py-2 text-sm font-medium text-zinc-200 hover:bg-zinc-800 rounded-lg cursor-pointer">
-                Podcasts
+                Podcasts, Insights & Tutorials
               </div>
             </Link>
 
@@ -209,7 +209,7 @@ export function Navbar() {
                 About Us
               </div>
             </Link>
-            
+
             <button type="button" onClick={openNewsletter} className="flex items-center justify-center gap-2 w-full mt-3 px-3 py-2.5 text-center text-sm font-medium text-white bg-red-600 hover:bg-red-500 rounded-xl shadow-md shadow-red-600/20 cursor-pointer">
               <Flame className="h-4 w-4" />
               Subscribe to Newsletter
