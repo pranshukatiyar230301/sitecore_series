@@ -6,6 +6,8 @@ import https from "https";
 import http from "http";
 
 const app = express();
+app.set("trust proxy", 1);
+
 const httpServer = createServer(app);
 
 declare module "http" {
@@ -14,7 +16,6 @@ declare module "http" {
   }
 }
 
-// ✅ Increased body size limit to 10mb for large articles and embedded media
 app.use(
   express.json({
     limit: "10mb",
@@ -55,7 +56,6 @@ app.use((req, res, next) => {
       if (capturedJsonResponse) {
         logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
       }
-
       log(logLine);
     }
   });
@@ -69,9 +69,8 @@ app.use((req, res, next) => {
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";
-
     res.status(status).json({ message });
-    throw err;
+    if (status >= 500) console.error(err);
   });
 
   if (process.env.NODE_ENV === "production") {
@@ -81,10 +80,8 @@ app.use((req, res, next) => {
     await setupVite(httpServer, app);
   }
 
-  // ALWAYS serve the app on the port specified in the environment variable PORT
-  // Other ports are firewalled. Default to 5000 if not specified.
   const port = parseInt(process.env.PORT || "5000", 10);
-  const host = process.env.HOST || "0.0.0.0"; // ✅ 0.0.0.0 for Render
+  const host = process.env.HOST || "0.0.0.0";
 
   httpServer.listen(
     {
@@ -94,8 +91,7 @@ app.use((req, res, next) => {
     () => {
       log(`serving on port ${port}`);
 
-      // 🕒 Self-ping scheduler to keep Render free tier awake (every 5 minutes)
-      const PING_INTERVAL = 5 * 60 * 1000; // 5 minutes
+      const PING_INTERVAL = 5 * 60 * 1000;
       const pingUrl = process.env.RENDER_EXTERNAL_URL || "https://sitecoreseries.com/api/categories";
 
       setInterval(() => {

@@ -1,5 +1,4 @@
 import type { Express, Request, Response, NextFunction } from "express";
-import express from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
@@ -8,7 +7,6 @@ import {
   insertNewsletterSubscriberSchema,
   insertEventSchema, insertPodcastSchema, insertCategorySchema, insertJobSchema,
 } from "@shared/schema";
-import { z } from "zod";
 import { timingSafeEqual, randomBytes } from "crypto";
 import multer from "multer";
 import axios from "axios";
@@ -72,27 +70,32 @@ const upload = multer({
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
   runSeed().catch(console.error);
 
-  // Enforce HTTPS redirection in production
+  // Single-hop canonical HTTPS + non-www + no-trailing-slash 301 redirect in production
   app.use((req, res, next) => {
-    if (req.header("x-forwarded-proto") !== "https" && process.env.NODE_ENV === "production") {
-      return res.redirect(`https://${req.header("host")}${req.url}`);
+    if (process.env.NODE_ENV !== "production") return next();
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    if (req.path === "/sitemap.xml" || req.path === "/robots.txt") return next();
+
+    const host = (req.headers["x-forwarded-host"] || req.headers.host || "").toString().toLowerCase();
+    const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+    if (isLocal) return next();
+
+    const proto = req.header("x-forwarded-proto");
+    const normalizedHost = host.replace(/^www\./, "");
+    const rawUrl = req.originalUrl || req.url;
+    const cleanUrl = rawUrl.replace(/\/+(\?|$)/, "$1") || "/";
+
+    if (proto !== "https" || host !== normalizedHost || cleanUrl !== rawUrl) {
+      return res.redirect(301, `https://sitecoreseries.com${cleanUrl}`);
     }
     next();
   });
-
-  // Keep-Alive Self-Ping for Render Free Tier (Pings every 10 mins to prevent sleep)
-  const TEN_MINUTES = 10 * 60 * 1000;
-  setInterval(() => {
-    const siteUrl = process.env.PUBLIC_SITE_URL || "https://sitecoreseries.com";
-    axios.get(`${siteUrl}/api/categories`)
-      .catch((err) => console.error("[Keep-Alive] Ping background check error:", err.message));
-  }, TEN_MINUTES);
 
   function isAdminRequest(req: Request) {
     const expected = process.env.ADMIN_PASSWORD || "";
     const provided = (req.headers["x-admin-token"] as string | undefined) || "";
     if (!expected) return false;
-    
+
     const a = Buffer.from(provided);
     const b = Buffer.from(expected);
     const c = Buffer.from(activeAdminToken);
@@ -101,31 +104,46 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
            (a.length === c.length && timingSafeEqual(a, c));
   }
 
-  // SEO: Dynamic XML Sitemap Endpoint
+  // SEO: Dynamic XML Sitemap Endpoint (canonical URLs only, no duplicates, no empty categories)
   app.get("/sitemap.xml", async (_req, res) => {
     try {
       res.setHeader("Content-Type", "application/xml; charset=utf-8");
-      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.setHeader("Cache-Control", "public, max-age=3600");
 
       const smStream = new SitemapStream({ hostname: "https://sitecoreseries.com" });
+      const seenUrls = new Set<string>();
+
+      const addUrl = (entry: { url: string; changefreq?: string; priority?: number; lastmod?: string }) => {
+        const cleanUrl = entry.url.length > 1 ? entry.url.replace(/\/+$/, "") : "/";
+        if (seenUrls.has(cleanUrl)) return;
+        seenUrls.add(cleanUrl);
+        smStream.write({ ...entry, url: cleanUrl });
+      };
 
       const staticPages = [
         { url: "/", changefreq: "daily", priority: 1.0 },
+        { url: "/blogs", changefreq: "daily", priority: 0.9 },
         { url: "/about", changefreq: "monthly", priority: 0.8 },
         { url: "/contact", changefreq: "monthly", priority: 0.7 },
         { url: "/podcasts", changefreq: "weekly", priority: 0.8 },
         { url: "/events", changefreq: "weekly", priority: 0.8 },
         { url: "/jobs", changefreq: "daily", priority: 0.9 },
-        { url: "/privacy-policy", changefreq: "yearly", priority: 0.3 },
-        { url: "/terms-of-service", changefreq: "yearly", priority: 0.3 },
+        { url: "/privacy", changefreq: "yearly", priority: 0.3 },
+        { url: "/terms", changefreq: "yearly", priority: 0.3 },
       ];
 
-      staticPages.forEach((page) => smStream.write(page));
+      staticPages.forEach((page) => addUrl(page));
 
       const allPosts = await storage.getPosts(undefined, { includeUnpublished: false });
+      const categoryPostCounts = new Map<string, number>();
+
       allPosts.forEach((post) => {
-        smStream.write({
-          url: `/post/${post.slug}`,
+        if (post.category) {
+          const catKey = post.category.toLowerCase();
+          categoryPostCounts.set(catKey, (categoryPostCounts.get(catKey) ?? 0) + 1);
+        }
+        addUrl({
+          url: `/posts/${post.slug}`,
           changefreq: "weekly",
           priority: 0.9,
           lastmod: post.createdAt ? new Date(post.createdAt).toISOString() : undefined,
@@ -134,20 +152,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       const categories = await storage.listCategories();
       categories.forEach((cat) => {
-        smStream.write({
-          url: `/blogs/${cat.slug}`,
+        const slug = cat.slug.toLowerCase();
+        if ((categoryPostCounts.get(slug) ?? 0) === 0) return;
+        addUrl({
+          url: `/blogs/${slug}`,
           changefreq: "weekly",
           priority: 0.8,
-        });
-      });
-
-      const jobs = await storage.listJobs();
-      jobs.forEach((job) => {
-        smStream.write({
-          url: `/jobs`,
-          changefreq: "daily",
-          priority: 0.9,
-          lastmod: job.createdAt ? new Date(job.createdAt).toISOString() : undefined,
         });
       });
 
@@ -201,8 +211,14 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
     const expected = process.env.ADMIN_PASSWORD || "";
     const { password } = req.body || {};
     if (!expected) return res.status(500).json({ message: "Admin password not configured" });
-    if (typeof password !== "string" || password !== expected) return res.status(401).json({ message: "Invalid password" });
-    
+    if (typeof password !== "string") return res.status(401).json({ message: "Invalid password" });
+
+    const a = Buffer.from(password);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      return res.status(401).json({ message: "Invalid password" });
+    }
+
     res.json({ token: activeAdminToken });
   });
 
@@ -210,12 +226,11 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
 
   // Admin: posts CRUD
   app.post("/api/admin/posts", adminAuth, async (req, res) => {
-    try { 
+    try {
       const newPost = await storage.createPost(insertPostSchema.parse(req.body));
       clearCache();
-      res.status(201).json(newPost); 
-    }
-    catch (e: any) { res.status(400).json({ message: e?.message || "Invalid input" }); }
+      res.status(201).json(newPost);
+    } catch (e: any) { res.status(400).json({ message: e?.message || "Invalid input" }); }
   });
 
   app.patch("/api/admin/posts/:id", adminAuth, async (req, res) => {
@@ -244,9 +259,10 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
     try {
       if (!req.file) return res.status(400).json({ message: "No file uploaded" });
 
-      const apiKey = process.env.IMGBB_API_KEY || "bef465d53a9867ficed9226d09574e498";
-      const base64Image = req.file.buffer.toString("base64");
+      const apiKey = process.env.IMGBB_API_KEY;
+      if (!apiKey) return res.status(500).json({ message: "Image upload not configured" });
 
+      const base64Image = req.file.buffer.toString("base64");
       const formData = new URLSearchParams();
       formData.append("key", apiKey);
       formData.append("image", base64Image);
@@ -257,9 +273,8 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
 
       if (response.data && response.data.success) {
         return res.status(201).json({ url: response.data.data.url });
-      } else {
-        return res.status(400).json({ message: "Failed to upload image to cloud storage" });
       }
+      return res.status(400).json({ message: "Failed to upload image to cloud storage" });
     } catch (err: any) {
       console.error("ImgBB upload error:", err?.response?.data || err.message);
       return res.status(500).json({ message: "Image upload failed" });
@@ -284,7 +299,7 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
   app.get("/api/events", async (req, res) => {
     const isAdmin = isAdminRequest(req);
     const allEvents = await storage.listEvents({ includeUnpublished: isAdmin });
-    
+
     const now = new Date();
     const fiveDaysInMs = 5 * 24 * 60 * 60 * 1000;
 
@@ -306,13 +321,16 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
   app.patch("/api/admin/events/:id", adminAuth, async (req, res) => {
     try {
       const id = parseInt(req.params.id, 10);
+      if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid id" });
       const updated = await storage.updateEvent(id, insertEventSchema.partial().parse(req.body));
       if (!updated) return res.status(404).json({ message: "Not found" });
       res.json(updated);
     } catch (e: any) { res.status(400).json({ message: e?.message || "Invalid input" }); }
   });
   app.delete("/api/admin/events/:id", adminAuth, async (req, res) => {
-    const ok = await storage.deleteEvent(parseInt(req.params.id, 10));
+    const id = parseInt(req.params.id, 10);
+    if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid id" });
+    const ok = await storage.deleteEvent(id);
     if (!ok) return res.status(404).json({ message: "Not found" });
     res.json({ ok: true });
   });
@@ -328,13 +346,16 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
   app.patch("/api/admin/podcasts/:id", adminAuth, async (req, res) => {
     try {
       const id = parseInt(req.params.id, 10);
+      if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid id" });
       const updated = await storage.updatePodcast(id, insertPodcastSchema.partial().parse(req.body));
       if (!updated) return res.status(404).json({ message: "Not found" });
       res.json(updated);
     } catch (e: any) { res.status(400).json({ message: e?.message || "Invalid input" }); }
   });
   app.delete("/api/admin/podcasts/:id", adminAuth, async (req, res) => {
-    const ok = await storage.deletePodcast(parseInt(req.params.id, 10));
+    const id = parseInt(req.params.id, 10);
+    if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid id" });
+    const ok = await storage.deletePodcast(id);
     if (!ok) return res.status(404).json({ message: "Not found" });
     res.json({ ok: true });
   });
@@ -356,13 +377,12 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
       res.status(201).json(job);
     } catch (e: any) {
       if (e.errors) {
-        return res.status(400).json({ message: e.errors.map((err: any) => `${err.path.join('.')}: ${err.message}`).join(', ') });
+        return res.status(400).json({ message: e.errors.map((err: any) => `${err.path.join(".")}: ${err.message}`).join(", ") });
       }
       res.status(400).json({ message: e?.message || "Invalid job input" });
     }
   });
 
-  // Added PUT support for editing jobs
   app.put("/api/admin/jobs/:id", adminAuth, async (req, res) => {
     try {
       const id = parseInt(req.params.id, 10);
@@ -373,7 +393,7 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
       res.json(updated);
     } catch (e: any) {
       if (e.errors) {
-        return res.status(400).json({ message: e.errors.map((err: any) => `${err.path.join('.')}: ${err.message}`).join(', ') });
+        return res.status(400).json({ message: e.errors.map((err: any) => `${err.path.join(".")}: ${err.message}`).join(", ") });
       }
       res.status(400).json({ message: e?.message || "Invalid job input" });
     }
@@ -388,7 +408,7 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
       res.json(updated);
     } catch (e: any) {
       if (e.errors) {
-        return res.status(400).json({ message: e.errors.map((err: any) => `${err.path.join('.')}: ${err.message}`).join(', ') });
+        return res.status(400).json({ message: e.errors.map((err: any) => `${err.path.join(".")}: ${err.message}`).join(", ") });
       }
       res.status(400).json({ message: e?.message || "Invalid job input" });
     }
@@ -415,16 +435,16 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
     res.json(cats);
   });
   app.post("/api/admin/categories", adminAuth, async (req, res) => {
-    try { 
+    try {
       const cat = await storage.createCategory(insertCategorySchema.parse(req.body));
       clearCache();
-      res.status(201).json(cat); 
-    }
-    catch (e: any) { res.status(400).json({ message: e?.message || "Invalid input" }); }
+      res.status(201).json(cat);
+    } catch (e: any) { res.status(400).json({ message: e?.message || "Invalid input" }); }
   });
   app.patch("/api/admin/categories/:id", adminAuth, async (req, res) => {
     try {
       const id = parseInt(req.params.id, 10);
+      if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid id" });
       const updated = await storage.updateCategory(id, insertCategorySchema.partial().parse(req.body));
       if (!updated) return res.status(404).json({ message: "Not found" });
       clearCache();
@@ -432,7 +452,9 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
     } catch (e: any) { res.status(400).json({ message: e?.message || "Invalid input" }); }
   });
   app.delete("/api/admin/categories/:id", adminAuth, async (req, res) => {
-    const ok = await storage.deleteCategory(parseInt(req.params.id, 10));
+    const id = parseInt(req.params.id, 10);
+    if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid id" });
+    const ok = await storage.deleteCategory(id);
     if (!ok) return res.status(404).json({ message: "Not found" });
     clearCache();
     res.json({ ok: true });
@@ -450,7 +472,7 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
       const contact = await storage.createContact(data);
       sendContactEmail(data).catch((err) => console.error("[email] unexpected:", err));
       res.status(201).json(contact);
-    } catch (e) {
+    } catch {
       res.status(400).json({ message: "Invalid input" });
     }
   });
