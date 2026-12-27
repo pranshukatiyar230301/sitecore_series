@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Mic, Play, User, Calendar, X, Search, ArrowUpDown } from "lucide-react";
 import type { Podcast } from "@shared/schema";
@@ -11,9 +11,13 @@ export default function Podcasts() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortOrder, setSortOrder] = useState<"latest" | "oldest">("latest");
 
+  useEffect(() => {
+    document.title = "Podcasts, Insights & Tutorials | SitecoreSeries";
+  }, []);
+
   // Filtered & sorted podcasts list
   const filteredPodcasts = (items || []).filter((p) => {
-    const matchesQuery = 
+    const matchesQuery =
       p.title.toLowerCase().includes(searchQuery.toLowerCase().trim()) ||
       (p.host && p.host.toLowerCase().includes(searchQuery.toLowerCase().trim()));
     return matchesQuery;
@@ -29,7 +33,7 @@ export default function Podcasts() {
       <div className="w-full bg-secondary text-secondary-foreground py-12 sm:py-20 mb-8 sm:mb-12 shadow-xl relative overflow-hidden">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10 max-w-4xl">
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-display font-bold mb-4 sm:mb-6 text-white tracking-tight break-words">
-            Podcasts & Insights
+            Podcasts, Insights &amp; Tutorials
           </h1>
           <p className="text-sm sm:text-lg md:text-xl text-secondary-foreground/80 leading-relaxed max-w-2xl mx-auto break-words">
             Deep dives into technical excellence and Sitecore architectural patterns.
@@ -132,7 +136,7 @@ export default function Podcasts() {
                         </div>
                       )}
                     </div>
-                    
+
                     <div className="p-5">
                       <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground mb-2">
                         {p.episodeDate && (
@@ -233,9 +237,9 @@ export default function Podcasts() {
 
             <div className="border-t border-border pt-6 mb-8 w-full min-w-0 overflow-x-hidden">
               <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-4">
-                Episode Overview & Show Notes
+                Episode Overview &amp; Show Notes
               </h3>
-              <div 
+              <div
                 className="w-full max-w-full box-border text-sm sm:text-base text-muted-foreground leading-relaxed space-y-3 break-words whitespace-pre-line"
                 style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}
               >
