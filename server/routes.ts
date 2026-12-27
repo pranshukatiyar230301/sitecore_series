@@ -493,6 +493,5 @@ Sitemap: https://sitecoreseries.com/sitemap.xml
       res.status(400).json({ message: e?.message || "Invalid email address" });
     }
   });
-
   return httpServer;
 }
