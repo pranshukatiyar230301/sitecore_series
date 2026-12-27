@@ -214,7 +214,7 @@ export class DatabaseStorage implements IStorage {
   async listJobs() {
     // Non-blocking asynchronous background cleanup of stale 30-day jobs
     const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 45);
     db.delete(jobs).where(lt(jobs.createdAt, thirtyDaysAgo)).catch((err) => console.error("Jobs cleanup error:", err));
 
     return await db.select().from(jobs).orderBy(desc(jobs.createdAt));
